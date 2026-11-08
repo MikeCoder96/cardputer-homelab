@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+.idea/
+.DS_Store
+
+# Local credentials and generated configuration
+include/secrets.h
+*.log
+
+# PlatformIO and local tooling state
+.sconsign*
+.cache/
