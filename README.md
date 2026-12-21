@@ -13,6 +13,7 @@
   <img alt="Built with" src="https://img.shields.io/badge/built%20with-PlatformIO-FFB800">
   <a href="https://github.com/MikeCoder96/cardputer-homelab/actions/workflows/build.yml"><img alt="Build firmware" src="https://github.com/MikeCoder96/cardputer-homelab/actions/workflows/build.yml/badge.svg"></a>
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8692A6">
+  <img alt="Built with Claude" src="https://img.shields.io/badge/built%20with-Claude-D97757">
 </p>
 
 <p align="center">
@@ -174,7 +175,7 @@ Every carousel entry, including Settings, is a service extension. Compiled exten
 | `src/extensions/file_apps/` | Loader and renderer for JSON file apps |
 | `apps/`, `data/apps/` | File-app format and examples; apps uploaded to flash (git-ignored) |
 | `tools/validate_app.py` | Validates and previews a file app |
-| `assets/` | Logo and icon |
+| `assets/` | Logo, icon and the social preview image (SVG sources and the PNG) |
 
 Static endpoints and API credentials stay in `include/secrets.h`; editable runtime credentials belong in NVS through each extension's settings provider.
 
@@ -187,6 +188,10 @@ Static endpoints and API credentials stay in `include/secrets.h`; editable runti
 ## Contributing
 
 Build with `pio run` before opening a pull request, and keep each service in its own extension folder. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Built with Claude
+
+This project is built in collaboration with [Claude](https://claude.com) (Anthropic), through Claude Code. Claude and the maintainer worked together on the Maintenance shutdown and reboot, the guided and manual Wi-Fi setup, the WireGuard client, the Lab fan curve editor, Esc-to-menu navigation, and this README and logo. The commits made with Claude carry a `Co-authored-by` trailer, and [`AGENTS.md`](AGENTS.md) tells coding agents how to work in this repository.
 
 ## License and credits
 
