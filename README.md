@@ -10,7 +10,8 @@
 <p align="center">
   <img alt="Device" src="https://img.shields.io/badge/device-M5Stack%20Cardputer-409CFF">
   <img alt="Chip" src="https://img.shields.io/badge/chip-ESP32--S3-34C759">
-  <img alt="Build" src="https://img.shields.io/badge/build-PlatformIO-FFB800">
+  <img alt="Built with" src="https://img.shields.io/badge/built%20with-PlatformIO-FFB800">
+  <a href="https://github.com/MikeCoder96/cardputer-homelab/actions/workflows/build.yml"><img alt="Build firmware" src="https://github.com/MikeCoder96/cardputer-homelab/actions/workflows/build.yml/badge.svg"></a>
   <img alt="License" src="https://img.shields.io/badge/license-MIT-8692A6">
 </p>
 
@@ -54,7 +55,7 @@ A homelab is easy to check from a laptop and awkward from anywhere else. This fi
 Requirements: a Cardputer or Cardputer-Adv, a USB data cable, Python, and [PlatformIO](https://platformio.org).
 
 ```sh
-git clone <your-github-repository-url>
+git clone https://github.com/MikeCoder96/cardputer-homelab.git
 cd cardputer-homelab
 cp include/secrets.example.h include/secrets.h
 # Edit include/secrets.h with your Wi-Fi and service values.
