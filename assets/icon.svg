@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Cardputer Homelab icon">
+  <defs>
+    <linearGradient id="itile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#161D2C"/><stop offset="1" stop-color="#0A0E17"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="58" fill="url(#itile)" stroke="#2A3550" stroke-width="2"/>
+  <defs>
+    <linearGradient id="iroof" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#409CFF"/><stop offset="1" stop-color="#7DD3FF"/>
+    </linearGradient>
+  </defs>
+  <path d="M40 120 L128 44 L216 120" fill="none" stroke="url(#iroof)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="68" y="134" width="120" height="26" rx="9" fill="#1B2231" stroke="#3A4560" stroke-width="2"/>
+  <rect x="80" y="142" width="24" height="4.5" rx="2.25" fill="#4A5675"/>
+  <rect x="80" y="149" width="16" height="4.5" rx="2.25" fill="#4A5675"/>
+  <circle cx="168" cy="147" r="10" fill="#34C759" opacity="0.22"/>
+  <circle cx="168" cy="147" r="6" fill="#34C759"/>
+  <rect x="68" y="166" width="120" height="26" rx="9" fill="#1B2231" stroke="#3A4560" stroke-width="2"/>
+  <rect x="80" y="174" width="24" height="4.5" rx="2.25" fill="#4A5675"/>
+  <rect x="80" y="181" width="16" height="4.5" rx="2.25" fill="#4A5675"/>
+  <circle cx="168" cy="179" r="10" fill="#FFB800" opacity="0.22"/>
+  <circle cx="168" cy="179" r="6" fill="#FFB800"/>
+  <rect x="68" y="198" width="120" height="26" rx="9" fill="#1B2231" stroke="#3A4560" stroke-width="2"/>
+  <rect x="80" y="206" width="24" height="4.5" rx="2.25" fill="#4A5675"/>
+  <rect x="80" y="213" width="16" height="4.5" rx="2.25" fill="#4A5675"/>
+  <circle cx="168" cy="211" r="10" fill="#409CFF" opacity="0.22"/>
+  <circle cx="168" cy="211" r="6" fill="#409CFF"/>
+</svg>
