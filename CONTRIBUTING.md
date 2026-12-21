@@ -7,7 +7,8 @@ Thanks for contributing to Cardputer Homelab Control.
 - Build the firmware with `pio run`.
 - Keep `include/secrets.h` local; never commit Wi-Fi credentials, API keys, tokens, or service passwords.
 - Keep service code in its own `include/extensions/<id>/` and `src/extensions/<id>/` folders.
-- Register new services in `src/extensions/extension_registry.cpp`.
+- Register new compiled services with `HOMELAB_REGISTER_EXTENSION` in their own `.cpp` file; do not add service-specific branches elsewhere.
+- Put reusable file apps in `apps/examples/` without local addresses or credentials.
 - Update `extensions/README.md` when changing the extension contract.
 - Explain hardware-specific behavior that was tested and the Cardputer model used.
 
