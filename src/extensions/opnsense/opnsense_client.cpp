@@ -29,6 +29,18 @@ String first_ipv4(JsonObject row) {
     return address;
 }
 
+// One kept-alive TLS connection serves every request of a refresh; a
+// handshake costs far more than a request on the ESP32.
+WiFiClientSecure tls_client;
+HTTPClient http;
+
+// Closes the shared connection when a batch of requests ends.
+struct ConnectionScope {
+    ~ConnectionScope() {
+        tls_client.stop();
+    }
+};
+
 }  // namespace
 
 String Client::base_url() const {
@@ -53,19 +65,20 @@ bool Client::request(const String& path, JsonDocument& response) {
         return false;
     }
 
-    WiFiClientSecure tls_client;
-    if (app_config::opnsense_tls_insecure) {
-        // Local OPNsense installations commonly use a self-signed certificate.
-        tls_client.setInsecure();
-    } else {
-        if (app_config::opnsense_ca_cert[0] == '\0') {
-            last_error_ = "OPNsense CA missing";
-            return false;
+    if (!http.connected()) {
+        if (app_config::opnsense_tls_insecure) {
+            // Local OPNsense installations commonly use a self-signed certificate.
+            tls_client.setInsecure();
+        } else {
+            if (app_config::opnsense_ca_cert[0] == '\0') {
+                last_error_ = "OPNsense CA missing";
+                return false;
+            }
+            tls_client.setCACert(app_config::opnsense_ca_cert);
         }
-        tls_client.setCACert(app_config::opnsense_ca_cert);
     }
 
-    HTTPClient http;
+    http.setReuse(true);
     if (!http.begin(tls_client, base_url() + path)) {
         last_error_ = "HTTP init failed";
         return false;
@@ -117,6 +130,7 @@ bool Client::refresh(
     size_t firewall_capacity,
     size_t& firewall_count
 ) {
+    const ConnectionScope connection;
     interface_count = 0;
     gateway_count = 0;
     firewall_count = 0;
@@ -139,6 +153,21 @@ bool Client::refresh(
     }
     system.uptime = time_response["uptime"] | "-";
     system.load_average = time_response["loadavg"] | "-";
+    system.cpu_temperature = "-";
+
+    JsonDocument temperature_response;
+    if (request(
+            "/api/diagnostics/system/system_temperature",
+            temperature_response)) {
+        JsonArray temperature_rows = temperature_response.as<JsonArray>();
+        for (JsonObject row : temperature_rows) {
+            const String type = row["type"] | "";
+            if (type == "cpu") {
+                system.cpu_temperature = row["temperature"] | "-";
+                break;
+            }
+        }
+    }
 
     JsonDocument interfaces_response;
     if (!request(

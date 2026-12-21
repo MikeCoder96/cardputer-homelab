@@ -10,3 +10,7 @@ include/secrets.h
 # PlatformIO and local tooling state
 .sconsign*
 .cache/
+
+# Installed file apps (contain local addresses)
+data/apps/*
+!data/apps/.gitkeep

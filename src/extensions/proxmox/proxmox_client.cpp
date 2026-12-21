@@ -31,6 +31,18 @@ const char* node_action_command(NodeAction action) {
     return action == NodeAction::Reboot ? "reboot" : "shutdown";
 }
 
+// One kept-alive TLS connection serves every request of a refresh or action;
+// a handshake costs far more than a request on the ESP32.
+WiFiClientSecure tls_client;
+HTTPClient http;
+
+// Closes the shared connection when a batch of requests ends.
+struct ConnectionScope {
+    ~ConnectionScope() {
+        tls_client.stop();
+    }
+};
+
 }  // namespace
 
 String Client::base_url() const {
@@ -61,19 +73,20 @@ bool Client::request(
         return false;
     }
 
-    WiFiClientSecure tls_client;
-    if (app_config::proxmox_tls_insecure) {
-        // Proxmox commonly uses a self-signed local certificate.
-        tls_client.setInsecure();
-    } else {
-        if (app_config::proxmox_ca_cert[0] == '\0') {
-            last_error_ = "Proxmox CA missing";
-            return false;
+    if (!http.connected()) {
+        if (app_config::proxmox_tls_insecure) {
+            // Proxmox commonly uses a self-signed local certificate.
+            tls_client.setInsecure();
+        } else {
+            if (app_config::proxmox_ca_cert[0] == '\0') {
+                last_error_ = "Proxmox CA missing";
+                return false;
+            }
+            tls_client.setCACert(app_config::proxmox_ca_cert);
         }
-        tls_client.setCACert(app_config::proxmox_ca_cert);
     }
 
-    HTTPClient http;
+    http.setReuse(true);
     if (!http.begin(tls_client, base_url() + path)) {
         last_error_ = "HTTP init failed";
         return false;
@@ -143,6 +156,7 @@ bool Client::refresh(
     size_t guest_capacity,
     size_t& guest_count
 ) {
+    const ConnectionScope connection;
     guest_count = 0;
 
     JsonDocument nodes_response;
@@ -227,6 +241,7 @@ bool Client::perform_guest_action(
     const GuestStatus& guest,
     GuestAction action
 ) {
+    const ConnectionScope connection;
     String path = "/nodes/";
     path += guest.node;
     path += "/";
@@ -242,6 +257,7 @@ bool Client::perform_node_action(
     const NodeStatus& node,
     NodeAction action
 ) {
+    const ConnectionScope connection;
     String path = "/nodes/";
     path += node.name;
     path += "/status";

@@ -12,6 +12,7 @@ struct SystemStatus {
     uint64_t memory_total = 0;
     String uptime;
     String load_average;
+    String cpu_temperature;
 };
 
 struct InterfaceStatus {

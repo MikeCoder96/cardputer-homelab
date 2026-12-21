@@ -1,21 +1,63 @@
 #pragma once
 
 #include <Arduino.h>
+#include <M5GFX.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include "settings_extension.h"
 
+// Normalized key codes delivered to ServiceExtension::handle_key. Printable
+// characters arrive lowercased; navigation keys use these control codes.
+namespace ext_key {
+constexpr char kUp = 0x11;
+constexpr char kDown = 0x12;
+constexpr char kLeft = 0x13;
+constexpr char kRight = 0x14;
+constexpr char kEnter = '\n';
+constexpr char kBackspace = '\b';
+// Esc: returns to the home carousel unless the extension handles it itself (Settings, which
+// cancels an edit first). kLeft only steps back inside an extension; it never leaves it.
+constexpr char kEscape = 0x1b;
+}  // namespace ext_key
+
+enum class ServiceStatus : uint8_t {
+    NotChecked,
+    Online,
+    Error,
+    Offline,
+    Ready,
+};
+
 struct ServiceExtension {
     const char* name;
     char shortcut;
-    const char* (*status)();
-    uint16_t (*status_color)();
-    void (*draw_logo)();
+    uint16_t accent;
+    ServiceStatus (*status)();
+    // Draws the carousel logo inside the 64x64 box whose top-left is (x, y).
+    void (*draw_logo)(lgfx::LovyanGFX& gfx, int32_t x, int32_t y);
+    // Optional: refreshes cached data once after Wi-Fi connects.
     void (*initialize)();
+    // Prepares state when the user opens the service; the host then calls draw().
     void (*open)();
-    ExtensionSettingsProvider settings_provider;
+    // Renders the current service screen into ui::gfx() and calls ui::present().
     void (*draw)();
-    void (*handle_key)(char key);
-    bool owns_screen;
+    // Returns true when the key was consumed; the host then redraws. Unconsumed
+    // ext_key::kLeft returns to the home carousel.
+    bool (*handle_key)(char key);
+    // Optional: contributes fields to the integrated Settings screen.
+    ExtensionSettingsProvider settings_provider;
+    // Optional: called every Home-refresh interval while the extension's screen
+    // is open, for live data. Return true to redraw. Keep it quick (short timeouts).
+    bool (*tick)();
+    // Optional: returns how often (milliseconds) tick() should run right now, or 0 for the
+    // Home-refresh interval. Lets a screen animate a running operation.
+    uint32_t (*tick_interval_ms)();
 };
+
+const char* service_status_label(ServiceStatus status);
+uint16_t service_status_color(ServiceStatus status);
+
+// Status for network services: OFFLINE without Wi-Fi, otherwise the result of
+// the last refresh, or NOT CHECKED before the first one.
+ServiceStatus network_service_status(bool checked, bool online);
