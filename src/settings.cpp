@@ -22,8 +22,6 @@ bool load(Settings& settings) {
     if (configured) {
         read_string("wifi_ssid", settings.wifi_ssid);
         read_string("wifi_pass", settings.wifi_password);
-        read_string("omv_user", settings.omv_username);
-        read_string("omv_pass", settings.omv_password);
         settings.display_brightness =
             preferences.getUChar("disp_bright", settings.display_brightness);
         settings.refresh_interval_seconds =
@@ -41,8 +39,6 @@ void save(const Settings& settings) {
 
     preferences.putString("wifi_ssid", settings.wifi_ssid);
     preferences.putString("wifi_pass", settings.wifi_password);
-    preferences.putString("omv_user", settings.omv_username);
-    preferences.putString("omv_pass", settings.omv_password);
     preferences.putUChar("disp_bright", settings.display_brightness);
     preferences.putUShort("refresh_sec", settings.refresh_interval_seconds);
 

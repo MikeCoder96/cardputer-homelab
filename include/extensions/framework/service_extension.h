@@ -7,6 +7,11 @@
 
 #include "settings_extension.h"
 
+// Version of the contract in this header and in the extension registry. Extension code (the
+// cardputer-homelab-extensions library) checks it at compile time, so a firmware and an extension
+// set that no longer match fail to build instead of misbehaving on the device.
+#define HOMELAB_EXTENSION_API 1
+
 // Normalized key codes delivered to ServiceExtension::handle_key. Printable
 // characters arrive lowercased; navigation keys use these control codes.
 namespace ext_key {
@@ -53,6 +58,15 @@ struct ServiceExtension {
     // Optional: returns how often (milliseconds) tick() should run right now, or 0 for the
     // Home-refresh interval. Lets a screen animate a running operation.
     uint32_t (*tick_interval_ms)();
+    // Optional, background extensions only: draws a small indicator in the Home header, to the
+    // right of the title. The shell passes the left edge `x` and the text baseline `y`; draw
+    // inside a 16 px wide, 16 px tall box that ends at the baseline, and return the width used
+    // (0 to draw nothing). Several extensions are laid out from left to right.
+    int32_t (*draw_header_badge)(lgfx::LovyanGFX& gfx, int32_t x, int32_t baseline);
+    // Optional, background extensions only: return a short "Connecting ..." text while the
+    // extension is still bringing up something services depend on (a VPN tunnel), or nullptr. The
+    // shell waits for it, bounded by a timeout, before the first service checks; any key skips.
+    const char* (*boot_wait)();
 };
 
 const char* service_status_label(ServiceStatus status);

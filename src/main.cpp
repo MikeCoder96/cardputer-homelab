@@ -5,11 +5,12 @@
 #include <freertos/task.h>
 
 #include "app/host.h"
+#include "app/key_sequence.h"
+#include "app/music.h"
 #include "app/wifi_setup.h"
 #include "app_config.h"
 #include "extensions/file_apps/file_apps.h"
 #include "extensions/framework/extension_registry.h"
-#include "extensions/wireguard/wireguard_extension.h"
 #include "settings.h"
 #include "ui/ui.h"
 
@@ -27,31 +28,13 @@ enum class Screen : uint8_t {
     Confirm,
 };
 
-struct SetupField {
-    const char* label;
-    const char* hint;
-    String settings_store::Settings::*member;
-    bool secret;
-};
-
-// Wi-Fi comes first, through the guided/manual flow in app/wifi_setup.cpp.
-const SetupField setup_fields[] = {
-    {"OMV username", "OpenMediaVault web interface user",
-     &settings_store::Settings::omv_username, false},
-    {"OMV password", "Stored on this device only",
-     &settings_store::Settings::omv_password, true},
-};
-constexpr size_t kSetupFieldCount = sizeof(setup_fields) / sizeof(setup_fields[0]);
-
 settings_store::Settings app_settings;
 Screen screen = Screen::Home;
 size_t selected_service = 0;
 size_t active_service = 0;
 bool text_input = false;
 host::ConfirmRequest pending_confirm;
-size_t setup_index = 0;
-bool setup_wifi = false;  // the Wi-Fi flow runs before the text fields
-String setup_input;
+KeySequence home_sequence("221226");
 unsigned long last_home_draw = 0;
 unsigned long last_tick = 0;
 
@@ -111,16 +94,32 @@ void wait_for_wifi() {
     }
 }
 
-// With the VPN on, services are only reached through the tunnel, so the first checks wait for it
-// (or for it to fail). The tunnel task brings it up as soon as Wi-Fi is connected.
-void wait_for_vpn() {
-    if (WiFi.status() != WL_CONNECTED || !wireguard_extension::coming_up()) {
+// Text of the first background extension that is still bringing something up (a VPN tunnel), or
+// nullptr. Services are only reached through such a tunnel, so the first checks wait for it.
+const char* background_boot_wait() {
+    for (size_t index = 0; index < extension_registry::background_count(); ++index) {
+        const ServiceExtension& extension = extension_registry::background_at(index);
+        const char* text = extension.boot_wait != nullptr ? extension.boot_wait() : nullptr;
+        if (text != nullptr) {
+            return text;
+        }
+    }
+    return nullptr;
+}
+
+// Waits for background extensions to finish starting, or to fail. They bring themselves up as
+// soon as Wi-Fi is connected.
+void wait_for_background() {
+    if (WiFi.status() != WL_CONNECTED || background_boot_wait() == nullptr) {
         return;
     }
-    ui::loading("HOMELAB", kShellAccent, "Any key skips. Connecting the VPN...");
     const unsigned long started = millis();
-    while (wireguard_extension::coming_up() &&
-           millis() - started < app_config::vpn_timeout_ms) {
+    while (millis() - started < app_config::background_timeout_ms) {
+        const char* text = background_boot_wait();
+        if (text == nullptr) {
+            return;
+        }
+        ui::loading("HOMELAB", kShellAccent, String("Any key skips. ") + text);
         if (wait_skipped()) {
             return;
         }
@@ -131,7 +130,7 @@ void wait_for_vpn() {
 void connect_wifi() {
     start_wifi();
     wait_for_wifi();
-    wait_for_vpn();
+    wait_for_background();
 }
 
 // ---------------------------------------------------------------- first checks
@@ -246,30 +245,18 @@ void claim_check(size_t index, bool wait_for_all) {
     }
 }
 
-// A shield next to the title while the VPN is switched on: green once the tunnel is up, amber
-// while it is coming up or waiting for Wi-Fi, red when it cannot start. Nothing when it is off.
-void draw_vpn_icon(int x, int baseline) {
-    if (!wireguard_extension::enabled()) {
-        return;
-    }
-    uint16_t color = ui::color::kBad;
-    switch (wireguard_extension::state()) {
-        case wireguard_extension::State::Up:
-            color = ui::color::kGood;
-            break;
-        case wireguard_extension::State::Connecting:
-        case wireguard_extension::State::WaitingForWifi:
-            color = ui::color::kWarn;
-            break;
-        default:
-            break;
-    }
+// Indicators that background extensions (a VPN) draw to the right of the title, left to right.
+void draw_header_badges(int x, int baseline) {
     lgfx::LovyanGFX& gfx = ui::gfx();
-    const int top = baseline - 11;
-    gfx.fillRoundRect(x, top, 12, 8, 2, color);
-    gfx.fillTriangle(x, top + 6, x + 11, top + 6, x + 5, top + 14, color);
-    gfx.drawLine(x + 3, top + 5, x + 5, top + 8, ui::color::kBackground);  // a check mark
-    gfx.drawLine(x + 5, top + 8, x + 9, top + 3, ui::color::kBackground);
+    for (size_t index = 0; index < extension_registry::background_count(); ++index) {
+        const ServiceExtension& extension = extension_registry::background_at(index);
+        if (extension.draw_header_badge != nullptr) {
+            const int width = extension.draw_header_badge(gfx, x, baseline);
+            if (width > 0) {
+                x += width + 4;
+            }
+        }
+    }
 }
 
 void draw_home() {
@@ -279,7 +266,7 @@ void draw_home() {
 
     ui::clear();
     const int title_width = ui::header("HOMELAB", extension.accent);
-    draw_vpn_icon(12 + title_width + 8, 15);
+    draw_header_badges(12 + title_width + 8, 15);
     preferred_check = selected_service;
     if (status == ServiceStatus::NotChecked && check_waiting(selected_service)) {
         ui::header_pill("CHECKING", ui::color::kInfo);
@@ -344,26 +331,10 @@ void draw_confirm() {
     ui::present();
 }
 
+// First boot: the guided or manual Wi-Fi flow in app/wifi_setup.cpp. Services are configured
+// afterwards in Settings.
 void draw_setup() {
-    if (setup_wifi) {
-        wifi_setup::draw();
-        return;
-    }
-    const SetupField& field = setup_fields[setup_index];
-    lgfx::LovyanGFX& gfx = ui::gfx();
-    ui::clear();
-    ui::header("WELCOME", kShellAccent);
-    ui::header_counter(setup_index, kSetupFieldCount);
-    ui::text(field.label, ui::kMargin, 39, ui::font_body(), kText);
-    ui::text(field.hint, ui::kMargin, 54, ui::font_small(), kMuted);
-    ui::input_box(64, setup_input, field.secret, kShellAccent);
-    for (size_t index = 0; index < kSetupFieldCount; ++index) {
-        gfx.fillRoundRect(ui::kMargin + static_cast<int>(index) * 58, 100, 50, 4, 2,
-                          index <= setup_index ? kShellAccent : ui::color::kSurfaceHigh);
-    }
-    static const ui::Hint hints[] = {{ui::kKeyEnter, "Next"}, {"DEL", "Erase"}};
-    ui::footer(hints);
-    ui::present();
+    wifi_setup::draw();
 }
 
 void redraw() {
@@ -406,16 +377,7 @@ void select_service(int delta) {
 
 void start_setup() {
     screen = Screen::Setup;
-    setup_index = 0;
-    setup_wifi = true;
     wifi_setup::start(app_settings.wifi_ssid, app_settings.wifi_password, "Skip");
-}
-
-void begin_setup_fields() {
-    setup_wifi = false;
-    text_input = true;
-    setup_index = 0;
-    setup_input = app_settings.*setup_fields[0].member;
 }
 
 void finish_setup() {
@@ -426,30 +388,13 @@ void finish_setup() {
 }
 
 void handle_setup_key(char key) {
-    if (setup_wifi) {
-        const wifi_setup::Outcome outcome = wifi_setup::handle_key(key);
-        if (outcome == wifi_setup::Outcome::Saved) {
-            app_settings.wifi_ssid = wifi_setup::ssid();
-            app_settings.wifi_password = wifi_setup::password();
-        }
-        if (outcome != wifi_setup::Outcome::Active) {
-            begin_setup_fields();
-        }
-        return;
+    const wifi_setup::Outcome outcome = wifi_setup::handle_key(key);
+    if (outcome == wifi_setup::Outcome::Saved) {
+        app_settings.wifi_ssid = wifi_setup::ssid();
+        app_settings.wifi_password = wifi_setup::password();
     }
-    if (key == ext_key::kEnter) {
-        app_settings.*setup_fields[setup_index].member = setup_input;
-        if (++setup_index >= kSetupFieldCount) {
-            finish_setup();
-            return;
-        }
-        setup_input = app_settings.*setup_fields[setup_index].member;
-    } else if (key == ext_key::kBackspace) {
-        if (setup_input.length() > 0) {
-            setup_input.remove(setup_input.length() - 1);
-        }
-    } else if (key >= 0x20 && setup_input.length() < app_config::max_setup_input_length) {
-        setup_input += key;
+    if (outcome != wifi_setup::Outcome::Active) {
+        finish_setup();
     }
 }
 
@@ -494,7 +439,16 @@ void dispatch(char key) {
             handle_setup_key(key);
             break;
         case Screen::Home:
-            handle_home_key(key);
+            switch (home_sequence.feed(key, millis())) {
+                case KeySequence::Result::Consumed:
+                    return;
+                case KeySequence::Result::Done:
+                    music::toggle();
+                    return;
+                case KeySequence::Result::Pass:
+                    handle_home_key(key);
+                    break;
+            }
             if (screen != Screen::Home) {
                 return;
             }
@@ -638,7 +592,7 @@ void setup() {
     }
 
     wait_for_wifi();
-    wait_for_vpn();
+    wait_for_background();
     initialize_services();
     if (open_settings_at_boot || settings_requested) {
         open_service(settings_index());

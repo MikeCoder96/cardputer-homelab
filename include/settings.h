@@ -8,9 +8,6 @@ struct Settings {
     String wifi_ssid;
     String wifi_password;
 
-    String omv_username;
-    String omv_password;
-
     uint8_t display_brightness = 180;
     uint16_t refresh_interval_seconds = 5;
 };

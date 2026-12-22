@@ -1,0 +1,10 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# The board default (default_8MB.csv) with the unused second OTA slot turned into the "audio" data
+# partition. NVS, the app, and the LittleFS partition keep their offsets, so settings and file apps
+# survive. The firmware never does OTA updates.
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x330000,
+audio,    data, 0x40,     0x340000, 0x330000,
+spiffs,   data, spiffs,   0x670000, 0x180000,
+coredump, data, coredump, 0x7F0000, 0x10000,

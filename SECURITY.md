@@ -1,6 +1,6 @@
 # Security policy
 
-This firmware is intended for trusted local networks. It stores runtime settings in ESP32 NVS and can communicate with Proxmox, OPNsense, OpenMediaVault, and NUT services.
+This firmware is intended for trusted local networks. It stores runtime settings in ESP32 NVS and can communicate with the services its extensions support (Proxmox, OPNsense, OpenMediaVault, NUT and others, see the extensions repository).
 
 ## Do not publish secrets
 

@@ -1,45 +1,31 @@
 # Instructions for AI agents
 
-This repository is PlatformIO firmware for an M5Stack Cardputer (ESP32-S3, 240x135 display) that controls a local homelab. Users add services ("apps") to the home carousel in one of two ways. Choose the right one before writing anything.
+This repository is the PlatformIO firmware shell for an M5Stack Cardputer (ESP32-S3, 240x135 display) that controls a local homelab. It holds Wi-Fi and its setup, the home carousel, Settings, the UI toolkit, the extension contract and the loader for JSON file apps. **It contains no service.** Every service and app lives in [`cardputer-homelab-extensions`](https://github.com/MikeCoder96/cardputer-homelab-extensions), which the build pulls in through `lib_deps`.
 
-| Need | Build | Guide |
+| You are asked to | Work in | Guide |
 | --- | --- | --- |
-| Read-only dashboard from an HTTP GET JSON API (status, counters, usage, lists) | **File app**: one JSON file, no firmware rebuild | [`apps/README.md`](apps/README.md), [`apps/app.schema.json`](apps/app.schema.json) |
-| Actions (start, stop, toggle), POST or session logins, non-JSON protocols, custom screens | **Compiled extension**: a C++ module in `src/extensions/<id>/` | [`extensions/README.md`](extensions/README.md) |
+| Add or change a service (Proxmox, a new API, a custom screen, actions) | The extensions repository, as a compiled extension | Its `README.md#create-an-extension` and `AGENTS.md` |
+| Add or change a read-only dashboard for an HTTP JSON API | The extensions repository, as a file app | Its `apps/README.md` |
+| Change the shell, Settings, Wi-Fi setup, UI toolkit, `host::` services or the extension contract | This repository | Below |
 
-## Creating a file app
+Do not add a service here. Do not add service-specific branches to the shell: if an extension needs something from the shell, add a generic hook to `ServiceExtension` (the optional `draw_header_badge` and `boot_wait` are examples) and use it from the extension.
 
-1. Read `apps/README.md` and `apps/app.schema.json`. Use `apps/examples/*.json` as templates.
-2. Get real JSON responses for the endpoints you plan to use, either from the user or with `curl` if you have network access to the service. Do not guess field names.
-3. Write the app to `data/apps/<id>.json` for internal flash, or tell the user to copy it to `/apps/` on the SD card. Address-free reusable versions belong in `apps/examples/`.
-4. Validate it, and preview it whenever possible:
+## Changing the extension contract
 
-   ```sh
-   python3 tools/validate_app.py data/apps/<id>.json
-   python3 tools/validate_app.py data/apps/<id>.json --sample stats=stats.json
-   python3 tools/validate_app.py data/apps/<id>.json --fetch --set api_key=...
-   ```
+`include/extensions/framework/service_extension.h`, `settings_extension.h`, `extension_registry.h`, `include/app/host.h` and `include/ui/ui.h` are the API extensions build against.
 
-   Fix every error. Treat "does not fit on screen" and "path is not present" warnings as bugs.
-5. Install it: `pio run -t uploadfs` writes `data/apps/` to the Cardputer. A firmware rebuild is not needed.
-6. Tell the user which Settings fields to fill in on the device.
+- Adding an optional field at the end of `ServiceExtension` is compatible: existing aggregate initializers leave it null.
+- Anything that breaks an extension (renamed or removed symbols, changed signatures or semantics) bumps `HOMELAB_EXTENSION_API` in `service_extension.h`. The extensions library checks it at compile time, so it needs a matching release; tell the user.
+- Keep the extension guide in the extensions repository in step with the contract.
 
-Credentials never go in the JSON file. Declare a `settings` entry with `"secret": true` and reference it as `{key}`. `data/apps/*` is git-ignored because installed apps contain local addresses; do not commit those files.
+## Build and test
 
-## Creating a compiled extension
-
-Follow [`extensions/README.md`](extensions/README.md):
-
-- Create `include/extensions/<id>/<id>_extension.h` and `src/extensions/<id>/<id>_extension.cpp`.
-- Implement `ServiceExtension`.
-- Register it with `HOMELAB_REGISTER_EXTENSION(extension, order)` at the end of the `.cpp` file.
-- Draw only with the `ui::` toolkit (`include/ui/ui.h`).
-- Use `host::confirm` for destructive actions.
-- Do not edit `src/main.cpp`, the Settings screen, or other extensions to add a service.
+- Build with `pio run` after every change. To test against local extensions, set `lib_deps` to `symlink://../cardputer-homelab-extensions` temporarily; do not commit that.
+- Flash with `pio run -t upload` only when the user asks, and report the command and its result.
+- Do not claim on-device behavior from a compile alone.
 
 ## Repository rules
 
-- Build with `pio run` after every firmware change. Flash with `pio run -t upload` only when the user asks, and report the command and its result.
-- Do not claim on-device behavior from a compile alone.
-- Never print, paste, or commit values from `include/secrets.h`. Add placeholders only to `include/secrets.example.h`.
-- The device works on the local network only. Do not add cloud services or WireGuard.
+- Never print, paste or commit values from `include/secrets.h`. Add placeholders only to `include/secrets.example.h`. `data/apps/*` holds installed file apps with local addresses and is git-ignored.
+- The device works on the local network only. Do not add cloud services.
+- Keep the documentation synchronized with the code.

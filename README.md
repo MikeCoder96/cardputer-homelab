@@ -34,22 +34,37 @@ A homelab is easy to check from a laptop and awkward from anywhere else. This fi
 
 - **Glanceable.** A carousel of services with a status pill each, drawn flicker-free on the 240x135 screen.
 - **Safe by design.** Shutdowns and resets ask for confirmation, and the maintenance shutdown needs no Proxmox or OPNsense credentials on the Cardputer.
-- **Yours to extend.** Add a read-only dashboard by dropping a JSON file on an SD card, or a full C++ service by adding one folder.
+- **Yours to extend.** The firmware is only the shell; every service is an extension in [its own repository](https://github.com/MikeCoder96/cardputer-homelab-extensions). Add a read-only dashboard by dropping a JSON file on an SD card, or a full C++ service by adding one folder.
 - **Works anywhere.** A guided Wi-Fi setup and an optional WireGuard VPN, both configured on the device.
 
 ## What it controls
 
 | Service | You see | You can |
 | --- | --- | --- |
-| **Proxmox** | Node CPU, RAM and uptime; VM and container counts; a guest list with per-guest CPU, RAM and disk | Start, shut down, stop and reset guests; reboot or shut down the node (all confirmed) |
-| **OPNsense** | Uptime, load, CPU temperature, memory, interfaces, gateways, firewall counters | Read-only |
-| **OpenMediaVault** | Total storage ring, per-volume gauges with their shares, per-disk temperatures | Read-only |
-| **NUT UPS** | Battery gauge, load, power in watts, input voltage, runtime | Read-only |
-| **LED strip** | Power, brightness, color presets, 22 effects (HappyLighting/Triones BLE strip through an HTTP bridge) | Control all of it |
-| **Lab fan** | Duty ring, RPM, live UPS power, the power-to-speed curve with the current operating point | Auto or Manual, set the speed, edit the curve (2 to 8 points; needs the LabFanControl controller firmware with custom curves) |
-| **Maintenance** | Which hosts a shutdown or reboot would touch, countdown, per-host progress | Dry-run, then shut down or reboot Proxmox, OPNsense and the Raspberry Pi in order |
-| **Your apps** | Whatever a JSON file describes | Read-only dashboards, no rebuild |
+| [**Proxmox**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/proxmox) | Node CPU, RAM and uptime; VM and container counts; a guest list with per-guest CPU, RAM and disk | Start, shut down, stop and reset guests; reboot or shut down the node (all confirmed) |
+| [**OPNsense**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/opnsense) | Uptime, load, CPU temperature, memory, interfaces, gateways, firewall counters | Read-only |
+| [**OpenMediaVault**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/omv) | Total storage ring, per-volume gauges with their shares, per-disk temperatures | Read-only |
+| [**NUT UPS**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/nut) | Battery gauge, load, power in watts, input voltage, runtime | Read-only |
+| [**LED strip**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/ledstrip) | Power, brightness, color presets, 22 effects (HappyLighting/Triones BLE strip through an HTTP bridge) | Control all of it |
+| [**Lab fan**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/labfan) | Duty ring, RPM, live UPS power, the power-to-speed curve with the current operating point | Auto or Manual, set the speed, edit the curve (2 to 8 points; needs the LabFanControl controller firmware with custom curves) |
+| [**Maintenance**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/maintenance) | Which hosts a shutdown or reboot would touch, countdown, per-host progress | Dry-run, then shut down or reboot Proxmox, OPNsense and the Raspberry Pi in order |
+| [**Your apps**](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/apps) | Whatever a JSON file describes | Read-only dashboards, no rebuild |
 | **Settings** | Everything above, plus Wi-Fi, WireGuard, brightness and refresh rate | Edit it all on the device |
+
+## Two repositories
+
+| Repository | Holds |
+| --- | --- |
+| **cardputer-homelab** (this one) | The shell: Wi-Fi and its setup, the home carousel, Settings, the UI toolkit, the extension contract and the loader for JSON file apps |
+| [**cardputer-homelab-extensions**](https://github.com/MikeCoder96/cardputer-homelab-extensions) | Every service and app: Proxmox, OPNsense, OpenMediaVault, NUT, Maintenance, LED strip, Lab fan, WireGuard and the example file apps, each with its own README, plus the guide to writing your own |
+
+```mermaid
+flowchart LR
+  FW["<b>cardputer-homelab</b><br/>shell · UI · Settings · Wi-Fi"] -- "lib_deps" --> EX["<b>cardputer-homelab-extensions</b><br/>services · file apps"]
+  EX -- "register at boot" --> FW
+```
+
+The firmware pulls the extensions in at build time (`lib_deps` in `platformio.ini`), pinned to a release. Nothing in the shell knows about a particular service.
 
 ## Quick start
 
@@ -59,14 +74,14 @@ Requirements: a Cardputer or Cardputer-Adv, a USB data cable, Python, and [Platf
 git clone https://github.com/MikeCoder96/cardputer-homelab.git
 cd cardputer-homelab
 cp include/secrets.example.h include/secrets.h
-# Edit include/secrets.h with your Wi-Fi and service values.
+# Edit include/secrets.h: your Wi-Fi, and optionally your services (see Configuration).
 pio run -t upload
 pio device monitor
 ```
 
 `include/secrets.h` is git-ignored and must stay local. The first boot uses its values and stores everything you edit afterwards in the ESP32's flash (NVS).
 
-On the very first boot a short wizard asks for Wi-Fi, through the [guided setup](#wi-fi-setup), then your OpenMediaVault username and password. Everything else is in Settings.
+On the very first boot a short wizard asks for Wi-Fi, through the [guided setup](#wi-fi-setup). Everything else, including each service's host and login, is in Settings.
 
 ### Build and flash
 
@@ -79,16 +94,24 @@ pio device monitor      # serial output
 
 The GitHub Actions workflow only compiles, using the public template. It never flashes anything and uses no repository secrets.
 
+### Choose which extensions to build
+
+Every extension is built by default. To build only some, name them in `platformio.ini`:
+
+```ini
+custom_homelab_extensions =
+    proxmox
+    opnsense
+    nut
+```
+
+The rest are not compiled and use no flash. The names are the folders of the [extensions repository](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions). To work on an extension, point `lib_deps` at a local checkout with `symlink://../cardputer-homelab-extensions`.
+
 ## Configuration
 
-`include/secrets.h` holds the static endpoints and API credentials. The template documents every macro:
+`include/secrets.h` holds the Wi-Fi defaults and the static endpoints and credentials of your services. The firmware's template has only Wi-Fi; copy the lines you need from the extensions repository's [`secrets.example.h`](https://github.com/MikeCoder96/cardputer-homelab-extensions/blob/main/secrets.example.h) (Proxmox, OPNsense, OpenMediaVault, NUT, Maintenance, LED strip, Lab fan, WireGuard). Each extension's README lists its macros and its Settings fields. Every macro is optional.
 
-- **Proxmox**: host, port, TLS mode, CA certificate, token ID and secret.
-- **OPNsense**: host, port, TLS mode, CA certificate, API key and secret (HTTP Basic, the key as username).
-- **OpenMediaVault**: host, port and TLS mode; it uses the wizard's username and password through its read-only JSON-RPC API. It defaults to HTTP on port 80; set `HOMELAB_OMV_TLS` and a CA certificate for HTTPS.
-- **WireGuard**: an optional profile (see [WireGuard VPN](#wireguard-vpn)).
-
-Editable runtime values live in flash and are changed in **Settings**: Wi-Fi, brightness and refresh interval, the OMV login, NUT, LED strip, Lab fan and Maintenance hosts, and the WireGuard fields. Proxmox and OPNsense appear there read-only, since their credentials stay in `secrets.h`.
+Editable runtime values live in flash and are changed in **Settings**: Wi-Fi, brightness and refresh interval, plus the fields each extension offers. Credentials that stay in `secrets.h` (Proxmox, OPNsense) appear there read-only.
 
 Home appears as soon as Wi-Fi connects. The firmware then checks the services one by one on a background task, starting with the one on screen (`CHECKING` until done). The UI stays responsive, opening a service that is being checked waits for that check, and checks pause while Settings is open.
 
@@ -105,32 +128,11 @@ Either way the board then connects to test the credentials. On success it shows 
 
 ## WireGuard VPN
 
-Take the console with you: the optional WireGuard client connects back to your own server so every service stays reachable away from home. It has no menu entry. Settings > **WIREGUARD** holds everything:
-
-| Field | Meaning |
-| --- | --- |
-| **VPN** | Off or On |
-| **Status** | Read-only and live: `Connected`, `Waiting for handshake`, `Endpoint not found`, `Private key invalid`, ... |
-| **Local IP** | This device's tunnel address, without `/32` |
-| **Endpoint**, **Port** | The server's host name or IP and UDP port |
-| **Server key**, **Private key**, **Preshared key** | Base64, as in a `wg-quick` file; shown while you type; the preshared key is optional |
-| **Keepalive** | Seconds; 0 turns it off, 25 keeps a NAT mapping open |
-
-To ship a profile without typing keys, put the `HOMELAB_WG_*` values from `include/secrets.example.h` into `include/secrets.h`. They apply until something is saved in Settings and never switch the VPN on by themselves. They are stored unencrypted in the firmware image, like the other secrets. On the server, add the Cardputer as a peer with its public key and its tunnel address as the only allowed IP (for example `10.0.0.9/32`).
-
-How it behaves:
-
-- It brings the tunnel up on its own task as soon as Wi-Fi is connected, and again after Wi-Fi changes. It first sets the clock over NTP (the handshake carries a timestamp) and looks the endpoint up again on every attempt, so a dynamic-DNS name that moved is found. With no handshake after 30 s it starts over.
-- At boot the first service checks wait for the tunnel (up to 20 s), because with the VPN on every service is reached through it.
-- **Everything** the Cardputer sends goes through the tunnel, and the server must route to your networks; there is no split tunnel. Traffic to the same local subnet as the Wi-Fi still goes direct. While the tunnel is down, other traffic is dropped, not sent over the Wi-Fi.
-- A shield next to HOMELAB on Home shows the state: green connected, amber coming up or waiting for Wi-Fi, red when it cannot start. With the VPN off there is no icon.
-- IPv4 only, one peer. At home, on the server's own network, use its LAN address as the endpoint, since a public DDNS name often does not loop back.
+Take the console with you: the optional [WireGuard extension](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/wireguard) connects back to your own server so every service stays reachable away from home. It has no menu entry: switch it on in Settings > **WIREGUARD**. A shield next to HOMELAB on Home shows its state (green connected, amber coming up, red cannot start), and the first service checks at boot wait for the tunnel. The shell knows nothing about WireGuard; the extension draws its own shield and holds the boot wait through two generic hooks that any background extension can use. Setup, fields and behavior are in its README.
 
 ## Maintenance
 
-Maintenance shuts down or reboots your lab in the right order. Tick the hosts (Proxmox, OPNsense, the Raspberry Pi), optionally WhatsApp, and run a **dry run** to check that everything is reachable. Then start the shutdown or reboot, watch the countdown and each host's progress, and stop it with **Enter**. Every host must be really off (or back) before the next one is touched; if one fails, the rest are left as they are. The Pi always goes last, since it is the one running the show.
-
-It checks all three hosts with a dry run at every boot, so the carousel already tells you whether a shutdown would work. The ordered work and the Discord/WhatsApp announcements are done by the NUT dashboard / `homelab-maint` service on the Raspberry Pi; the Cardputer is only the remote control, so Maintenance itself needs no Proxmox or OPNsense credentials on the device.
+The [Maintenance extension](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions/maintenance) shuts down or reboots your lab in order: tick the hosts, run a dry run, start, and watch the countdown. It does a dry run of every host at each boot, so the carousel already says whether a shutdown would work. It is a remote control for the maintenance dashboard on the Raspberry Pi, so it needs no Proxmox or OPNsense credentials on the Cardputer.
 
 ## Controls
 
@@ -142,24 +144,18 @@ It checks all three hosts with a dry run at every boot, so the carousel already 
 | `B`, Backspace, or Left | Back one level inside a screen; never leaves the service |
 | `P` `O` `M` `N` `X` `L` `F` `S` on Home | Open Proxmox, OPNsense, OpenMediaVault, NUT, Maintenance, LED strip, Lab fan, Settings |
 | `R` | Refresh the current service |
-| Proxmox | `S` guests, `N` node; guest `S`/`H`/`X`/`R` start/shutdown/stop/reset; node `R`/`S` reboot/shutdown. Actions ask for `Y`/`N` |
-| OPNsense | `I` interfaces, `G` gateways |
-| OpenMediaVault | `F` volumes, `D` disks; Up/Down cycles items |
-| LED strip | Enter or Space power, Up/Down brightness, `1`-`8` color presets (`8` white), `]`/`[` or Right next/previous effect, `=`/`-` faster/slower |
-| Lab fan | Enter or Space toggle Auto/Manual, `A` auto, `M` manual, Up/Down manual speed ±5%, `1`-`9` 10-90%, `0` 100%, `C` curve editor |
-| Lab fan curve editor | Left/Right (`,` `/`) choose a point, Up/Down fan % ±5 (or `1`-`9`, `0` = 100%), `-` / `=` watts ∓/± 5 W, `[` / `]` ∓/± 25 W, `A` add a point after the selected one, `D` delete it, Enter save to the controller, Esc leave without saving |
-| Maintenance | Up/Down choose a row, Enter or Space tick/untick, `M` shutdown or reboot, `W` WhatsApp, `T` dry run, `S` start (asks `Y`/`N`), `R` refresh, `V` last run; during a run Enter stops it, Left goes back to the host list |
+| Inside a service | Each service has its own keys, listed in its [README](https://github.com/MikeCoder96/cardputer-homelab-extensions/tree/main/extensions) |
 | Hold BtnA | Open Settings (also while booting) |
 
 In Settings, **Enter** edits a field and **Enter** again keeps the value, Esc cancels; Esc in the field list saves any changes, reconnects if needed, and returns to the menu. The setup wizard runs on first boot only.
 
 ## Extend it
 
-Every carousel entry, including Settings, is a service extension. Compiled extensions register themselves; file apps are loaded from `/apps` at boot.
+Every carousel entry, including Settings, is a service extension. Compiled extensions register themselves; file apps are loaded from `/apps` at boot. Everything you need to write either is in the [extensions repository](https://github.com/MikeCoder96/cardputer-homelab-extensions).
 
-- **File app, no rebuild.** Write a JSON file describing HTTP requests and the values to show, then copy it to `/apps/` on the SD card, or to `data/apps/` and run `pio run -t uploadfs`. See [`apps/README.md`](apps/README.md).
-- **Compiled extension.** Create `src/extensions/<id>/` and `include/extensions/<id>/`, implement `ServiceExtension`, and add `HOMELAB_REGISTER_EXTENSION(extension, order)`. Nothing else changes. Extensions with no screen, like WireGuard, register as background extensions. See [`extensions/README.md`](extensions/README.md).
-- **With an AI assistant.** Paste [`apps/AI_PROMPT.md`](apps/AI_PROMPT.md) into ChatGPT, Claude or Gemini and describe the service. Coding agents read [`AGENTS.md`](AGENTS.md). Check a generated app with `python3 tools/validate_app.py data/apps/<app>.json`; add `--fetch` to query the service and preview the values the device will show.
+- **File app, no rebuild.** Write a JSON file describing HTTP requests and the values to show, then copy it to `/apps/` on the SD card, or to this repository's `data/apps/` and run `pio run -t uploadfs`. Format and examples: [`apps/README.md`](https://github.com/MikeCoder96/cardputer-homelab-extensions/blob/main/apps/README.md).
+- **Compiled extension.** Run `python3 tools/new_extension.py` in the extensions repository to scaffold one, or follow [the guide](https://github.com/MikeCoder96/cardputer-homelab-extensions#create-an-extension). The contract it implements is in `include/extensions/framework/service_extension.h` here, versioned by `HOMELAB_EXTENSION_API`.
+- **With an AI assistant.** Paste [`AI_PROMPT.md`](https://github.com/MikeCoder96/cardputer-homelab-extensions/blob/main/apps/AI_PROMPT.md) into ChatGPT, Claude or Gemini and describe the service. Coding agents read [`AGENTS.md`](AGENTS.md).
 
 ### Architecture
 
@@ -170,14 +166,11 @@ Every carousel entry, including Settings, is a service extension. Compiled exten
 | `include/app/host.h` | Services the shell offers to extensions: settings, confirmation, text input, navigation |
 | `include/ui/ui.h`, `src/ui/ui.cpp` | Off-screen canvas, layout grid, palette, fonts and widgets |
 | `include/extensions/framework/`, `src/extensions/framework/` | `ServiceExtension` and settings-field contracts, the registry, status helpers |
-| `src/extensions/<service>/` | One self-registering module per service: client, state, screens, keys, settings fields |
-| `src/extensions/wireguard/` | The WireGuard background extension and the vendored `esp_wireguard/` library |
 | `src/extensions/file_apps/` | Loader and renderer for JSON file apps |
-| `apps/`, `data/apps/` | File-app format and examples; apps uploaded to flash (git-ignored) |
-| `tools/validate_app.py` | Validates and previews a file app |
+| `data/apps/` | File apps uploaded to flash with `pio run -t uploadfs` (git-ignored) |
 | `assets/` | Logo, icon and the social preview image (SVG sources and the PNG) |
 
-Static endpoints and API credentials stay in `include/secrets.h`; editable runtime credentials belong in NVS through each extension's settings provider.
+Static endpoints and credentials stay in `include/secrets.h`; editable runtime values belong in NVS, through each extension's settings provider and its own Preferences namespace.
 
 ## Security
 
@@ -187,7 +180,7 @@ Static endpoints and API credentials stay in `include/secrets.h`; editable runti
 
 ## Contributing
 
-Build with `pio run` before opening a pull request, and keep each service in its own extension folder. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Build with `pio run` before opening a pull request. Shell changes go here; services and file apps go to the [extensions repository](https://github.com/MikeCoder96/cardputer-homelab-extensions). See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Built with Claude
 
@@ -195,4 +188,4 @@ This project is built in collaboration with [Claude](https://claude.com) (Anthro
 
 ## License and credits
 
-[MIT](LICENSE). The WireGuard support builds on [`esp_wireguard`](https://github.com/trombik/esp_wireguard) (BSD-3-Clause, vendored with local changes documented in `src/extensions/wireguard/esp_wireguard/README.md`). The logo wordmark is set in [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL Open Font License), converted to outlines.
+[MIT](LICENSE). The WireGuard extension builds on [`esp_wireguard`](https://github.com/trombik/esp_wireguard) (BSD-3-Clause, vendored in the extensions repository with local changes documented there). The logo wordmark is set in [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL Open Font License), converted to outlines.

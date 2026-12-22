@@ -3,7 +3,8 @@
 #include <stddef.h>
 
 // File-based apps: declarative JSON dashboards loaded at boot from /apps on
-// the SD card and on the internal LittleFS partition. See apps/README.md.
+// the SD card and on the internal LittleFS partition. The format is described in apps/README.md of
+// the cardputer-homelab-extensions repository.
 namespace file_apps {
 
 constexpr size_t kMaxApps = 8;
